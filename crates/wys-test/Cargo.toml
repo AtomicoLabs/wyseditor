@@ -1,0 +1,16 @@
+[package]
+name = "wys-test"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+wys-core = { workspace = true }
+wys-codec = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+proptest = "1"
+wys-core = { workspace = true }
+wys-codec = { workspace = true }

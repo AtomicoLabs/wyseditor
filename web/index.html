@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WysEditor</title>
+    <link rel="stylesheet" href="/web/styles.css" />
+  </head>
+  <body>
+    <header class="toolbar" id="toolbar">
+      <button data-cmd="bold" type="button">Bold</button>
+      <button data-cmd="italic" type="button">Italic</button>
+      <button data-cmd="heading" type="button">Heading</button>
+      <button data-cmd="quote" type="button">Quote</button>
+      <button data-cmd="bulletList" type="button">List</button>
+      <button data-cmd="orderedList" type="button">Numbered</button>
+      <button data-cmd="task" type="button">Task</button>
+      <button data-cmd="undo" type="button">Undo</button>
+      <button data-cmd="redo" type="button">Redo</button>
+      <button data-theme="toggle" type="button">Theme</button>
+    </header>
+    <main class="workspace">
+      <div id="editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="true"></div>
+      <aside class="inspector" id="inspector">
+        <h2>Inspector</h2>
+        <section>
+          <h3>Latency</h3>
+          <dl class="metrics">
+            <div><dt>Key to paint</dt><dd id="inspector-latency-last">—</dd></div>
+            <div><dt>Key to DOM</dt><dd id="inspector-latency-handle">—</dd></div>
+            <div><dt>Average</dt><dd id="inspector-latency-avg">—</dd></div>
+            <div><dt>p95</dt><dd id="inspector-latency-p95">—</dd></div>
+            <div><dt>Max</dt><dd id="inspector-latency-max">—</dd></div>
+          </dl>
+        </section>
+        <section>
+          <h3>Output</h3>
+          <label class="format">
+            Format
+            <select id="inspector-format">
+              <option value="markdown">Markdown</option>
+              <option value="html">HTML</option>
+              <option value="json">JSON</option>
+              <option value="ghost">Ghost</option>
+            </select>
+          </label>
+          <pre id="inspector-output"></pre>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="/web/src/main.js"></script>
+  </body>
+</html>

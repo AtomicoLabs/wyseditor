@@ -1,0 +1,23 @@
+{
+  "doc": {
+    "type": "doc",
+    "id": "doc",
+    "content": [
+      { "type": "paragraph", "id": "p1", "content": [] }
+    ]
+  },
+  "script": [],
+  "expect": {
+    "doc": {
+      "type": "doc",
+      "id": "doc",
+      "content": [
+        { "type": "paragraph", "id": "p1", "content": [] }
+      ]
+    },
+    "selection": {
+      "anchor": { "id": "p1", "offset": 0 },
+      "head": { "id": "p1", "offset": 0 }
+    }
+  }
+}

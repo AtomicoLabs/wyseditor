@@ -1,0 +1,14 @@
+[package]
+name = "wys-jni"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+wys-core = { workspace = true }
+wys-codec = { workspace = true }
+serde_json = { workspace = true }
+jni = "0.21"

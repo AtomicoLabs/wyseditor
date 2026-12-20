@@ -1,0 +1,206 @@
+{
+  "name": "atom-caret",
+  "pixel": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
+  "atoms": [
+    {
+      "kind": "image",
+      "doc": {
+        "type": "doc",
+        "id": "doc",
+        "content": [
+          { "type": "paragraph", "id": "prev", "content": [{ "type": "text", "id": "t-prev", "text": "Above" }] },
+          { "type": "image", "id": "atom", "src": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "alt": "Pier", "caption": "At dusk" },
+          { "type": "paragraph", "id": "next", "content": [{ "type": "text", "id": "t-next", "text": "Below" }] }
+        ]
+      }
+    },
+    {
+      "kind": "horizontalRule",
+      "doc": {
+        "type": "doc",
+        "id": "doc",
+        "content": [
+          { "type": "paragraph", "id": "prev", "content": [{ "type": "text", "id": "t-prev", "text": "Above" }] },
+          { "type": "horizontalRule", "id": "atom" },
+          { "type": "paragraph", "id": "next", "content": [{ "type": "text", "id": "t-next", "text": "Below" }] }
+        ]
+      }
+    },
+    {
+      "kind": "opaque",
+      "doc": {
+        "type": "doc",
+        "id": "doc",
+        "content": [
+          { "type": "paragraph", "id": "prev", "content": [{ "type": "text", "id": "t-prev", "text": "Above" }] },
+          { "type": "widget", "id": "atom", "label": "Card" },
+          { "type": "paragraph", "id": "next", "content": [{ "type": "text", "id": "t-next", "text": "Below" }] }
+        ]
+      }
+    }
+  ],
+  "slots": {
+    "prev-end": { "id": "prev", "offset": 5 },
+    "atom-start": { "id": "atom", "offset": 0 },
+    "atom-end": { "id": "atom", "offset": 1 },
+    "next-start": { "id": "next", "offset": 0 },
+    "next-end": { "id": "next", "offset": 5 }
+  },
+  "cases": [
+    {
+      "id": "next-start-backspace-lands-after-atom",
+      "from": "next-start",
+      "steps": [{ "do": "backspace" }],
+      "expect": {
+        "blocks": ["paragraph", "atom", "paragraph"],
+        "prevText": "Above",
+        "nextText": "Below",
+        "caret": "atom-end"
+      }
+    },
+    {
+      "id": "atom-end-backspace-deletes-atom",
+      "from": "atom-end",
+      "steps": [{ "do": "backspace" }],
+      "expect": {
+        "blocks": ["paragraph", "paragraph"],
+        "prevText": "Above",
+        "nextText": "Below",
+        "caret": "prev-end"
+      }
+    },
+    {
+      "id": "next-start-backspace-twice-deletes-atom",
+      "from": "next-start",
+      "steps": [{ "do": "backspace" }, { "do": "backspace" }],
+      "expect": {
+        "blocks": ["paragraph", "paragraph"],
+        "prevText": "Above",
+        "nextText": "Below",
+        "caret": "prev-end"
+      }
+    },
+    {
+      "id": "prev-end-delete-removes-atom",
+      "from": "prev-end",
+      "steps": [{ "do": "delete" }],
+      "expect": {
+        "blocks": ["paragraph", "paragraph"],
+        "prevText": "Above",
+        "nextText": "Below",
+        "caret": "prev-end"
+      }
+    },
+    {
+      "id": "prev-end-type-stays-on-previous-line",
+      "from": "prev-end",
+      "steps": [{ "do": "type", "text": "X" }],
+      "expect": {
+        "blocks": ["paragraph", "atom", "paragraph"],
+        "prevText": "AboveX",
+        "nextText": "Below",
+        "caret": { "id": "prev", "offset": 6 }
+      }
+    },
+    {
+      "id": "atom-start-backspace-moves-caret-to-prev-end",
+      "from": "atom-start",
+      "steps": [{ "do": "backspace" }],
+      "expect": {
+        "blocks": ["paragraph", "atom", "paragraph"],
+        "prevText": "Above",
+        "nextText": "Below",
+        "caret": "prev-end"
+      }
+    },
+    {
+      "id": "atom-end-type-starts-line-after-atom",
+      "from": "atom-end",
+      "steps": [{ "do": "type", "text": "Z" }],
+      "expect": {
+        "blocks": ["paragraph", "atom", "paragraph", "paragraph"],
+        "prevText": "Above",
+        "texts": ["Above", "Z", "Below"],
+        "caret": { "text": "Z", "offset": 1 }
+      }
+    },
+    {
+      "id": "atom-start-type-starts-line-before-atom",
+      "from": "atom-start",
+      "steps": [{ "do": "type", "text": "Z" }],
+      "expect": {
+        "blocks": ["paragraph", "paragraph", "atom", "paragraph"],
+        "prevText": "Above",
+        "texts": ["Above", "Z", "Below"],
+        "caret": { "text": "Z", "offset": 1 }
+      }
+    },
+    {
+      "id": "atom-enter-inserts-paragraph-after-atom",
+      "from": "atom-end",
+      "steps": [{ "do": "enter" }],
+      "expect": {
+        "blocks": ["paragraph", "atom", "paragraph", "paragraph"],
+        "prevText": "Above",
+        "texts": ["Above", "", "Below"],
+        "caret": { "text": "", "offset": 0 }
+      }
+    },
+    {
+      "id": "arrows-walk-across-atom",
+      "view": true,
+      "from": "prev-end",
+      "steps": [
+        { "do": "arrow", "dir": "right" },
+        { "do": "arrow", "dir": "right" },
+        { "do": "arrow", "dir": "right" }
+      ],
+      "expect": {
+        "blocks": ["paragraph", "atom", "paragraph"],
+        "prevText": "Above",
+        "nextText": "Below",
+        "caret": "next-start"
+      }
+    },
+    {
+      "id": "arrows-walk-back-across-atom",
+      "view": true,
+      "from": "next-start",
+      "steps": [
+        { "do": "arrow", "dir": "left" },
+        { "do": "arrow", "dir": "left" },
+        { "do": "arrow", "dir": "left" }
+      ],
+      "expect": {
+        "blocks": ["paragraph", "atom", "paragraph"],
+        "prevText": "Above",
+        "nextText": "Below",
+        "caret": "prev-end"
+      }
+    },
+    {
+      "id": "click-atom-selects-atom",
+      "view": true,
+      "from": "prev-end",
+      "steps": [{ "do": "clickAtom" }],
+      "expect": {
+        "blocks": ["paragraph", "atom", "paragraph"],
+        "prevText": "Above",
+        "nextText": "Below",
+        "selection": { "anchor": "atom-start", "head": "atom-end" }
+      }
+    },
+    {
+      "id": "click-atom-then-backspace-deletes-atom",
+      "view": true,
+      "from": "prev-end",
+      "steps": [{ "do": "clickAtom" }, { "do": "backspace" }],
+      "expect": {
+        "blocks": ["paragraph", "paragraph"],
+        "prevText": "Above",
+        "nextText": "Below",
+        "caret": "prev-end"
+      }
+    }
+  ]
+}

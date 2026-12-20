@@ -1,0 +1,11 @@
+{
+  "doc": { "type": "doc", "id": "doc", "content": [{ "type": "paragraph", "id": "p1", "content": [] }] },
+  "script": [{ "op": "insertText", "text": "Hello" }, { "op": "split" }],
+  "expect": {
+    "doc": { "type": "doc", "id": "doc", "content": [
+      { "type": "paragraph", "id": "p1", "content": [{ "type": "text", "id": "n1", "text": "Hello" }] },
+      { "type": "paragraph", "id": "n2", "content": [] }
+    ] },
+    "selection": { "anchor": { "id": "n2", "offset": 0 }, "head": { "id": "n2", "offset": 0 } }
+  }
+}

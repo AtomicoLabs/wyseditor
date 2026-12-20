@@ -1,0 +1,10 @@
+{
+  "doc": { "type": "doc", "id": "doc", "content": [{ "type": "paragraph", "id": "p1", "content": [] }] },
+  "script": [{ "op": "insertText", "text": "Hello" }],
+  "expect": {
+    "doc": { "type": "doc", "id": "doc", "content": [{ "type": "paragraph", "id": "p1", "content": [{ "type": "text", "id": "n1", "text": "Hello" }] }] },
+    "selection": { "anchor": { "id": "n1", "offset": 5 }, "head": { "id": "n1", "offset": 5 } }
+  },
+  "expectMd": "Hello\n",
+  "expectHtml": "<p>Hello</p>"
+}
