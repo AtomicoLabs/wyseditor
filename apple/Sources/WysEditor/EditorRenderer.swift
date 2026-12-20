@@ -163,11 +163,27 @@ enum EditorRenderer {
         var attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: color,
+            .paragraphStyle: paragraphStyle(theme: theme, style: style),
             NSAttributedString.Key("wys.id"): id,
         ]
         if underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if strike { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
         return NSAttributedString(string: text, attributes: attrs)
+    }
+
+    private static func paragraphStyle(theme: EditorTheme, style: BlockStyle) -> NSParagraphStyle {
+        let paragraph = NSMutableParagraphStyle()
+        switch style {
+        case .quote, .aside:
+            paragraph.headIndent = theme.quoteInset
+            paragraph.firstLineHeadIndent = theme.quoteInset
+        case .list:
+            paragraph.headIndent = theme.listInset
+            paragraph.firstLineHeadIndent = theme.listInset
+        default:
+            break
+        }
+        return paragraph
     }
 
     private static func bold(_ font: WysFont) -> WysFont {

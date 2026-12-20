@@ -138,7 +138,10 @@ struct ManuscriptScreen: View {
             document: $document,
             profile: .manuscript,
             imageUploader: uploader,
-            onChange: { json in document = json }
+            onChange: { json in document = json },
+            toolbar: .custom { context in
+                FormatBar(context: context)
+            }
         ) {
             Text("Title")
         }
@@ -148,13 +151,20 @@ struct ManuscriptScreen: View {
 
 `document` is WysEditor JSON. `profile: .manuscript` hides the marks and blocks a manuscript surface does not need. Pass `allowsEditing: false` for review, `markedBlockIDs` and `revealBlockID` to highlight a block, and `noteSpans` to paint a note.
 
+`toolbar` is `.builtIn` by default. Use `.hidden` for no bar, or `.custom { context in ... }` to draw your own. `EditorToolbarContext` carries `theme`, `horizontalInset`, `profile`, `allowsEditing`, live `formatting`, and the actions `toggleMark`, `setBlock`, `setLink`, `insertDivider`, `insertImage`, `indent`, `outdent`, `undo`, and `redo`.
+
 Lower-level hosts can drive `EditorController` directly:
 
 ```swift
 let controller = try EditorController(documentJSON: saved, profile: .manuscript)
 try controller.insertText("Hello")
 try controller.setBlock("heading", level: 1)
-let json = try controller.exportJSON()
+try controller.setLink("https://example.com")
+try controller.indent()
+let json = try controller.export("json")
+let markdown = try controller.export("markdown")
+try controller.importDocument(kind: "html", input: "<p>Imported</p>")
+let words = controller.wordCount
 ```
 
 Image paste and drop call `ImageUploading.upload(bytes:filename:)` and insert the returned URL.
@@ -199,6 +209,7 @@ Commands are also JSON, which is what the FFI, JNI, and WASM layers send:
 { "op": "insertText", "text": "Hello" }
 { "op": "setBlock", "block": "heading", "level": 1 }
 { "op": "insertImage", "src": "assets/pier.jpg", "alt": "Pier", "caption": "At dusk" }
+{ "op": "insertDivider" }
 ```
 
 ## Codecs

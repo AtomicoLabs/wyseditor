@@ -1,6 +1,6 @@
 import SwiftUI
 
-public struct WysEditorHost<Header: View>: View {
+public struct WysEditorHost<Header: View, ToolbarContent: View>: View {
     @Binding public var document: String
     public var profile: EditorProfile
     public var theme: EditorTheme
@@ -15,9 +15,14 @@ public struct WysEditorHost<Header: View>: View {
     public var revealNote: NoteReveal?
     public var onSelection: (NoteSelection?) -> Void
     public var onSelectNote: (String) -> Void
+    public var onAddNote: (NoteSelection?) -> Void
+    public var toolbar: EditorToolbar<ToolbarContent>
     public var header: Header
 
-    @State private var session: HostSession?
+    @State private var session = HostSession()
+
+    public var toolbarKind: EditorToolbarKind { toolbar.kind }
+    public var showsBuiltInToolbar: Bool { allowsEditing && toolbarKind == .builtIn }
 
     public init(
         document: Binding<String>,
@@ -33,7 +38,9 @@ public struct WysEditorHost<Header: View>: View {
         revealNote: NoteReveal? = nil,
         onSelection: @escaping (NoteSelection?) -> Void = { _ in },
         onSelectNote: @escaping (String) -> Void = { _ in },
+        onAddNote: @escaping (NoteSelection?) -> Void = { _ in },
         onChange: @escaping (String) -> Void = { _ in },
+        toolbar: EditorToolbar<ToolbarContent>,
         @ViewBuilder header: () -> Header
     ) {
         _document = document
@@ -49,7 +56,9 @@ public struct WysEditorHost<Header: View>: View {
         self.revealNote = revealNote
         self.onSelection = onSelection
         self.onSelectNote = onSelectNote
+        self.onAddNote = onAddNote
         self.onChange = onChange
+        self.toolbar = toolbar
         self.header = header()
     }
 
@@ -67,6 +76,172 @@ public struct WysEditorHost<Header: View>: View {
         revealNote: NoteReveal? = nil,
         onSelection: @escaping (NoteSelection?) -> Void = { _ in },
         onSelectNote: @escaping (String) -> Void = { _ in },
+        onAddNote: @escaping (NoteSelection?) -> Void = { _ in },
+        onChange: @escaping (String) -> Void = { _ in },
+        toolbar: EditorToolbar<ToolbarContent>
+    ) where Header == EmptyView {
+        self.init(
+            document: document,
+            profile: profile,
+            theme: theme,
+            horizontalInset: horizontalInset,
+            imageUploader: imageUploader,
+            allowsEditing: allowsEditing,
+            markedBlockIDs: markedBlockIDs,
+            revealBlockID: revealBlockID,
+            onBlockFrames: onBlockFrames,
+            noteSpans: noteSpans,
+            revealNote: revealNote,
+            onSelection: onSelection,
+            onSelectNote: onSelectNote,
+            onAddNote: onAddNote,
+            onChange: onChange,
+            toolbar: toolbar,
+            header: { EmptyView() }
+        )
+    }
+
+    public var body: some View {
+        VStack(spacing: 0) {
+            header
+            toolbarView
+            if let controller = session.controller {
+                EditorSurface(
+                    controller: controller,
+                    horizontalInset: horizontalInset,
+                    theme: theme,
+                    allowsEditing: allowsEditing,
+                    markedBlockIDs: markedBlockIDs,
+                    revealBlockID: revealBlockID,
+                    onBlockFrames: onBlockFrames,
+                    noteSpans: noteSpans,
+                    revealNote: revealNote,
+                    onSelection: onSelection,
+                    onSelectNote: onSelectNote,
+                    onAddNote: onAddNote
+                )
+            }
+        }
+        .onAppear(perform: ensureSession)
+        .onChange(of: document) { _, next in
+            guard let controller = session.controller, (try? controller.exportJSON()) != next else { return }
+            try? controller.loadDocument(next)
+            controller.theme = theme
+        }
+    }
+
+    public func makeController() throws -> EditorController {
+        let controller = try EditorController(documentJSON: document, theme: theme, profile: profile, imageUploader: imageUploader)
+        controller.allowsEditing = allowsEditing
+        return controller
+    }
+
+    public func makeToolbarContext(for controller: EditorController) -> EditorToolbarContext {
+        EditorToolbarContext(
+            theme: theme,
+            horizontalInset: horizontalInset,
+            profile: profile,
+            allowsEditing: allowsEditing && controller.allowsEditing,
+            formatting: EditorFormatting.from(controller: controller),
+            commands: profile.toolbarCommands,
+            controller: controller,
+            onChange: {
+                if let json = try? controller.exportJSON() {
+                    document = json
+                    onChange(json)
+                }
+            }
+        )
+    }
+
+    public func publishChange(from controller: EditorController) {
+        let json = (try? controller.exportJSON()) ?? document
+        document = json
+        onChange(json)
+    }
+
+    @ViewBuilder
+    private var toolbarView: some View {
+        switch toolbar {
+        case .builtIn:
+            if allowsEditing, let controller = session.controller {
+                EditorFormatBar(context: makeToolbarContext(for: controller))
+            }
+        case .hidden:
+            EmptyView()
+        case .custom(let builder):
+            if let controller = session.controller {
+                builder(makeToolbarContext(for: controller))
+            }
+        }
+    }
+
+    private func ensureSession() {
+        guard session.controller == nil else { return }
+        guard let controller = try? makeController() else { return }
+        controller.onChange = { json in
+            document = json
+            onChange(json)
+        }
+        session.controller = controller
+    }
+}
+
+extension WysEditorHost where ToolbarContent == EmptyView {
+    public init(
+        document: Binding<String>,
+        profile: EditorProfile = .standard,
+        theme: EditorTheme = .standard,
+        horizontalInset: CGFloat = 16,
+        imageUploader: (any ImageUploading)? = nil,
+        allowsEditing: Bool = true,
+        markedBlockIDs: Set<String> = [],
+        revealBlockID: String? = nil,
+        onBlockFrames: @escaping ([String: CGRect]) -> Void = { _ in },
+        noteSpans: [NoteSpan] = [],
+        revealNote: NoteReveal? = nil,
+        onSelection: @escaping (NoteSelection?) -> Void = { _ in },
+        onSelectNote: @escaping (String) -> Void = { _ in },
+        onAddNote: @escaping (NoteSelection?) -> Void = { _ in },
+        onChange: @escaping (String) -> Void = { _ in },
+        @ViewBuilder header: () -> Header
+    ) {
+        self.init(
+            document: document,
+            profile: profile,
+            theme: theme,
+            horizontalInset: horizontalInset,
+            imageUploader: imageUploader,
+            allowsEditing: allowsEditing,
+            markedBlockIDs: markedBlockIDs,
+            revealBlockID: revealBlockID,
+            onBlockFrames: onBlockFrames,
+            noteSpans: noteSpans,
+            revealNote: revealNote,
+            onSelection: onSelection,
+            onSelectNote: onSelectNote,
+            onAddNote: onAddNote,
+            onChange: onChange,
+            toolbar: .builtIn,
+            header: header
+        )
+    }
+
+    public init(
+        document: Binding<String>,
+        profile: EditorProfile = .standard,
+        theme: EditorTheme = .standard,
+        horizontalInset: CGFloat = 16,
+        imageUploader: (any ImageUploading)? = nil,
+        allowsEditing: Bool = true,
+        markedBlockIDs: Set<String> = [],
+        revealBlockID: String? = nil,
+        onBlockFrames: @escaping ([String: CGRect]) -> Void = { _ in },
+        noteSpans: [NoteSpan] = [],
+        revealNote: NoteReveal? = nil,
+        onSelection: @escaping (NoteSelection?) -> Void = { _ in },
+        onSelectNote: @escaping (String) -> Void = { _ in },
+        onAddNote: @escaping (NoteSelection?) -> Void = { _ in },
         onChange: @escaping (String) -> Void = { _ in }
     ) where Header == EmptyView {
         self.init(
@@ -83,111 +258,132 @@ public struct WysEditorHost<Header: View>: View {
             revealNote: revealNote,
             onSelection: onSelection,
             onSelectNote: onSelectNote,
+            onAddNote: onAddNote,
             onChange: onChange,
+            toolbar: .builtIn,
             header: { EmptyView() }
         )
     }
 
-    public var body: some View {
-        VStack(spacing: 0) {
-            header
-            if allowsEditing {
-                EditorFormatBar(profile: profile) { command in
-                    applyToolbar(command)
+    public init(
+        document: Binding<String>,
+        profile: EditorProfile = .standard,
+        theme: EditorTheme = .standard,
+        horizontalInset: CGFloat = 16,
+        imageUploader: (any ImageUploading)? = nil,
+        allowsEditing: Bool = true,
+        markedBlockIDs: Set<String> = [],
+        revealBlockID: String? = nil,
+        onBlockFrames: @escaping ([String: CGRect]) -> Void = { _ in },
+        noteSpans: [NoteSpan] = [],
+        revealNote: NoteReveal? = nil,
+        onSelection: @escaping (NoteSelection?) -> Void = { _ in },
+        onSelectNote: @escaping (String) -> Void = { _ in },
+        onAddNote: @escaping (NoteSelection?) -> Void = { _ in },
+        onChange: @escaping (String) -> Void = { _ in },
+        toolbar: EditorToolbar<EmptyView>
+    ) where Header == EmptyView {
+        self.init(
+            document: document,
+            profile: profile,
+            theme: theme,
+            horizontalInset: horizontalInset,
+            imageUploader: imageUploader,
+            allowsEditing: allowsEditing,
+            markedBlockIDs: markedBlockIDs,
+            revealBlockID: revealBlockID,
+            onBlockFrames: onBlockFrames,
+            noteSpans: noteSpans,
+            revealNote: revealNote,
+            onSelection: onSelection,
+            onSelectNote: onSelectNote,
+            onAddNote: onAddNote,
+            onChange: onChange,
+            toolbar: toolbar,
+            header: { EmptyView() }
+        )
+    }
+}
+
+private final class HostSession {
+    var controller: EditorController?
+}
+
+private struct EditorFormatBar: View {
+    var context: EditorToolbarContext
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(context.commands, id: \.self) { command in
+                    Button(command) { run(command) }
+                        .buttonStyle(.bordered)
                 }
             }
-            if let session {
-                EditorSurface(
-                    controller: session.controller,
-                    horizontalInset: horizontalInset,
-                    theme: theme,
-                    allowsEditing: allowsEditing,
-                    markedBlockIDs: markedBlockIDs,
-                    revealBlockID: revealBlockID,
-                    onBlockFrames: onBlockFrames,
-                    noteSpans: noteSpans,
-                    revealNote: revealNote,
-                    onSelection: onSelection,
-                    onSelectNote: onSelectNote
-                )
-            }
-        }
-        .onAppear(perform: ensureSession)
-        .onChange(of: document) { _, next in
-            guard let session, (try? session.controller.exportJSON()) != next else { return }
-            try? session.controller.loadDocument(next)
-            session.controller.theme = theme
+            .padding(.horizontal, context.horizontalInset)
+            .padding(.vertical, 8)
         }
     }
 
-    public func makeController() throws -> EditorController {
-        try EditorController(documentJSON: document, theme: theme, profile: profile, imageUploader: imageUploader)
-    }
-
-    public func publishChange(from controller: EditorController) {
-        let json = (try? controller.exportJSON()) ?? document
-        document = json
-        onChange(json)
-    }
-
-    private func ensureSession() {
-        guard session == nil else { return }
-        guard let controller = try? makeController() else { return }
-        controller.onChange = { json in
-            document = json
-            onChange(json)
-        }
-        session = HostSession(controller: controller)
-    }
-
-    private func applyToolbar(_ command: String) {
-        guard let controller = session?.controller else { return }
+    private func run(_ command: String) {
         switch command {
         case "bold", "italic", "underline", "strike", "code":
-            try? controller.toggleMark(command)
+            context.toggleMark(command)
+        case "link":
+            context.setLink("https://example.com")
         case "heading":
-            try? controller.setBlock("heading", level: 1)
+            context.setBlock("heading", 1)
         case "quote":
-            try? controller.setBlock("quote")
+            context.setBlock("quote")
         case "aside":
-            try? controller.setBlock("aside")
+            context.setBlock("aside")
         case "bulletList":
-            try? controller.setBlock("bulletList")
+            context.setBlock("bulletList")
         case "orderedList":
-            try? controller.setBlock("orderedList")
+            context.setBlock("orderedList")
         case "task":
-            try? controller.setBlock("taskList")
+            context.setBlock("taskList")
         case "divider":
-            try? controller.insertText("---")
+            context.insertDivider()
+        case "image":
+            context.insertImage(src: "assets/placeholder.jpg")
         default:
             break
         }
     }
 }
 
-private final class HostSession {
-    let controller: EditorController
-    init(controller: EditorController) {
-        self.controller = controller
+private final class SurfaceState {
+    var json = ""
+    var inset: CGFloat = -1
+    var theme: EditorTheme?
+
+    func paintChanged(controller: EditorController, theme: EditorTheme, inset: CGFloat) -> Bool {
+        let next = (try? controller.exportJSON()) ?? ""
+        return next != json
+            || inset != self.inset
+            || !themePaintEquals(self.theme, theme)
+    }
+
+    func remember(controller: EditorController, theme: EditorTheme, inset: CGFloat) {
+        json = (try? controller.exportJSON()) ?? ""
+        self.inset = inset
+        self.theme = theme
     }
 }
 
-private struct EditorFormatBar: View {
-    var profile: EditorProfile
-    var onCommand: (String) -> Void
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(profile.toolbarCommands, id: \.self) { command in
-                    Button(command) { onCommand(command) }
-                        .buttonStyle(.bordered)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-        }
-    }
+private func themePaintEquals(_ current: EditorTheme?, _ next: EditorTheme) -> Bool {
+    guard let current else { return false }
+    return current.quoteInset == next.quoteInset
+        && current.listInset == next.listInset
+        && current.bodyFont == next.bodyFont
+        && current.headingFonts == next.headingFonts
+        && current.monoFont == next.monoFont
+        && current.textColor == next.textColor
+        && current.secondaryColor == next.secondaryColor
+        && current.accentColor == next.accentColor
+        && current.highlightColor == next.highlightColor
+        && current.canvasColor == next.canvasColor
 }
 
 #if canImport(UIKit)
@@ -205,20 +401,35 @@ private struct EditorSurface: UIViewRepresentable {
     var revealNote: NoteReveal?
     var onSelection: (NoteSelection?) -> Void
     var onSelectNote: (String) -> Void
+    var onAddNote: (NoteSelection?) -> Void
+
+    func makeCoordinator() -> SurfaceState { SurfaceState() }
 
     func makeUIView(context: Context) -> EditorTextView {
         let view = EditorTextView(controller: controller)
         view.textContainerInset = UIEdgeInsets(top: 8, left: horizontalInset, bottom: 8, right: horizontalInset)
         view.backgroundColor = theme.canvasColor
         apply(view)
+        context.coordinator.remember(controller: controller, theme: theme, inset: horizontalInset)
         return view
     }
 
     func updateUIView(_ view: EditorTextView, context: Context) {
-        view.textContainerInset = UIEdgeInsets(top: 8, left: horizontalInset, bottom: 8, right: horizontalInset)
-        view.backgroundColor = theme.canvasColor
-        apply(view)
-        view.reload()
+        let paintChanged = context.coordinator.paintChanged(controller: controller, theme: theme, inset: horizontalInset)
+        view.allowsEditing = allowsEditing
+        view.onBlockFrames = onBlockFrames
+        view.revealNote = revealNote
+        view.onSelection = onSelection
+        view.onSelectNote = onSelectNote
+        view.onAddNote = onAddNote
+        if paintChanged {
+            view.refreshPaint(theme: theme, horizontalInset: horizontalInset)
+        }
+        view.applyReview(markedBlockIDs: markedBlockIDs, noteSpans: noteSpans, revealBlockID: revealBlockID)
+        if revealNote != nil {
+            view.revealNotedSpan()
+        }
+        context.coordinator.remember(controller: controller, theme: theme, inset: horizontalInset)
     }
 
     private func apply(_ view: EditorTextView) {
@@ -230,6 +441,7 @@ private struct EditorSurface: UIViewRepresentable {
         view.revealNote = revealNote
         view.onSelection = onSelection
         view.onSelectNote = onSelectNote
+        view.onAddNote = onAddNote
         if revealBlockID != nil {
             view.revealMarkedBlock()
         }
@@ -255,12 +467,16 @@ private struct EditorSurface: NSViewRepresentable {
     var revealNote: NoteReveal?
     var onSelection: (NoteSelection?) -> Void
     var onSelectNote: (String) -> Void
+    var onAddNote: (NoteSelection?) -> Void
+
+    func makeCoordinator() -> SurfaceState { SurfaceState() }
 
     func makeNSView(context: Context) -> NSScrollView {
         let view = EditorTextView(controller: controller)
         view.textContainerInset = NSSize(width: horizontalInset, height: 8)
         view.backgroundColor = theme.canvasColor
         apply(view)
+        context.coordinator.remember(controller: controller, theme: theme, inset: horizontalInset)
         let scroll = NSScrollView()
         scroll.documentView = view
         scroll.hasVerticalScroller = true
@@ -269,10 +485,21 @@ private struct EditorSurface: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? EditorTextView else { return }
-        view.textContainerInset = NSSize(width: horizontalInset, height: 8)
-        view.backgroundColor = theme.canvasColor
-        apply(view)
-        view.reload()
+        let paintChanged = context.coordinator.paintChanged(controller: controller, theme: theme, inset: horizontalInset)
+        view.allowsEditing = allowsEditing
+        view.onBlockFrames = onBlockFrames
+        view.revealNote = revealNote
+        view.onSelection = onSelection
+        view.onSelectNote = onSelectNote
+        view.onAddNote = onAddNote
+        if paintChanged {
+            view.refreshPaint(theme: theme, horizontalInset: horizontalInset)
+        }
+        view.applyReview(markedBlockIDs: markedBlockIDs, noteSpans: noteSpans, revealBlockID: revealBlockID)
+        if revealNote != nil {
+            view.revealNotedSpan()
+        }
+        context.coordinator.remember(controller: controller, theme: theme, inset: horizontalInset)
     }
 
     private func apply(_ view: EditorTextView) {
@@ -284,6 +511,7 @@ private struct EditorSurface: NSViewRepresentable {
         view.revealNote = revealNote
         view.onSelection = onSelection
         view.onSelectNote = onSelectNote
+        view.onAddNote = onAddNote
         if revealBlockID != nil {
             view.revealMarkedBlock()
         }

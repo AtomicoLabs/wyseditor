@@ -13,6 +13,10 @@ public final class EditorController: @unchecked Sendable {
     public var onChange: ((String) -> Void)?
     public var allowsEditing = true
     public private(set) var state: WysState
+    public private(set) var canUndo = false
+    public private(set) var canRedo = false
+    private var undoCount = 0
+    private var redoCount = 0
 
     public init(
         documentJSON: String? = nil,
@@ -40,6 +44,7 @@ public final class EditorController: @unchecked Sendable {
         }
         let before = try? exportJSON()
         state = try session.apply(command)
+        rememberHistory(command, changed: (try? exportJSON()) != before)
         if let json = try? exportJSON(), json != before {
             onChange?(json)
         }
@@ -78,6 +83,42 @@ public final class EditorController: @unchecked Sendable {
     public func undo() throws { try apply(["op": "undo"]) }
     public func redo() throws { try apply(["op": "redo"]) }
 
+    public func setLink(_ href: String?) throws {
+        var command: [String: Any] = ["op": "setLink"]
+        if let href { command["href"] = href }
+        try apply(command)
+    }
+
+    public func indent() throws {
+        try apply(["op": "indent"])
+    }
+
+    public func outdent() throws {
+        try apply(["op": "outdent"])
+    }
+
+    public func insertDivider() throws {
+        try apply(["op": "insertDivider"])
+    }
+
+    public func export(_ kind: String) throws -> String {
+        try session.export(kind)
+    }
+
+    public func importDocument(kind: String, input: String) throws {
+        let json = try WysSessionHandle.importDocument(kind: kind, input: input)
+        try loadDocument(json)
+    }
+
+    public var wordCount: Int {
+        state.doc.content
+            .map(\.plainText)
+            .joined(separator: " ")
+            .split { $0.isWhitespace || $0.isNewline }
+            .filter { !$0.isEmpty }
+            .count
+    }
+
     public func paste(_ text: String) throws {
         try apply(["op": "paste", "text": text])
     }
@@ -99,6 +140,10 @@ public final class EditorController: @unchecked Sendable {
     public func loadDocument(_ json: String) throws {
         session.replace(documentJSON: json)
         state = try session.state()
+        undoCount = 0
+        redoCount = 0
+        canUndo = false
+        canRedo = false
         if profile == .manuscript {
             try apply(["op": "setProfile", "profile": "manuscript"])
         }
@@ -159,6 +204,26 @@ public final class EditorController: @unchecked Sendable {
     private func blocksEditing(_ command: [String: Any]) -> Bool {
         let op = command["op"] as? String
         return op != "setSelection" && op != "moveCaret" && op != "setProfile"
+    }
+
+    private func rememberHistory(_ command: [String: Any], changed: Bool) {
+        let op = command["op"] as? String
+        if op == "undo" {
+            if undoCount > 0 {
+                undoCount -= 1
+                redoCount += 1
+            }
+        } else if op == "redo" {
+            if redoCount > 0 {
+                redoCount -= 1
+                undoCount += 1
+            }
+        } else if op != "setSelection" && op != "moveCaret" && op != "setProfile" && changed {
+            undoCount += 1
+            redoCount = 0
+        }
+        canUndo = undoCount > 0
+        canRedo = redoCount > 0
     }
 
     private func blocked(_ command: [String: Any]) -> Bool {

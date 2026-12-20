@@ -801,7 +801,7 @@ dependencies = [
 
 [[package]]
 name = "wys-codec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "pulldown-cmark",
@@ -813,7 +813,7 @@ dependencies = [
 
 [[package]]
 name = "wys-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "serde",
@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "wys-ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "wys-codec",
@@ -833,7 +833,7 @@ dependencies = [
 
 [[package]]
 name = "wys-jni"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jni",
  "serde_json",
@@ -843,7 +843,7 @@ dependencies = [
 
 [[package]]
 name = "wys-test"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "serde",
@@ -854,7 +854,7 @@ dependencies = [
 
 [[package]]
 name = "wys-wasm"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "wasm-bindgen",

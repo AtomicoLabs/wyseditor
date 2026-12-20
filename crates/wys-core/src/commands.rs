@@ -37,6 +37,7 @@ pub enum Command {
         #[serde(default)]
         caption: String,
     },
+    InsertDivider,
     BreakUndoGroup,
     SetProfile { profile: String },
 }

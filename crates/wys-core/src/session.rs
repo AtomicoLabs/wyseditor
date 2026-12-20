@@ -238,6 +238,12 @@ impl Session {
                 self.insert_image(src, alt, caption);
                 self.typing = false;
             }
+            Command::InsertDivider => {
+                self.record();
+                self.redo.clear();
+                self.insert_divider();
+                self.typing = false;
+            }
         }
 
         normalize(&mut self.doc, &mut self.ids);
@@ -675,6 +681,22 @@ impl Session {
             insert_blocks_after(&mut self.doc, &block_id, vec![image, para]);
         } else {
             self.doc.content.push(image);
+            self.doc.content.push(para);
+        }
+        self.selection = Selection::caret(para_id, 0);
+    }
+
+    fn insert_divider(&mut self) {
+        let rule = Node::HorizontalRule {
+            id: self.ids.mint(),
+            attrs: Map::new(),
+        };
+        let para = Node::paragraph(self.ids.mint());
+        let para_id = para.id().to_string();
+        if let Some(block_id) = root_block_id(&self.doc, &self.selection.head.id) {
+            insert_blocks_after(&mut self.doc, &block_id, vec![rule, para]);
+        } else {
+            self.doc.content.push(rule);
             self.doc.content.push(para);
         }
         self.selection = Selection::caret(para_id, 0);
@@ -3513,6 +3535,7 @@ mod tests {
             alt: "A".into(),
             caption: "Cap".into(),
         });
+        let _ = session.apply(Command::InsertDivider);
         let _ = session.apply(Command::SetProfile {
             profile: "manuscript".into(),
         });

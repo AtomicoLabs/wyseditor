@@ -21,6 +21,8 @@ public final class EditorTextView: UITextView, UITextViewDelegate {
     public var revealNote: NoteReveal?
     public var onSelectNote: ((String) -> Void)?
     public var onSelection: ((NoteSelection?) -> Void)?
+    public var onAddNote: ((NoteSelection?) -> Void)?
+    public private(set) var reloadCount = 0
     private var applying = false
     private var clipboard = ""
     private var marginMarks: [String: UIView] = [:]
@@ -42,6 +44,7 @@ public final class EditorTextView: UITextView, UITextViewDelegate {
     required init?(coder: NSCoder) { nil }
 
     public func reload() {
+        reloadCount += 1
         applying = true
         attributedText = controller.attributedString()
         selectedRange = EditorSelection.range(for: controller.state.selection, in: attributedText, doc: controller.state.doc)
@@ -50,6 +53,29 @@ public final class EditorTextView: UITextView, UITextViewDelegate {
         paintNotes()
         refreshMarginMarks()
         reportBlockFrames()
+    }
+
+    public func applyReview(
+        markedBlockIDs: Set<String>,
+        noteSpans: [NoteSpan],
+        revealBlockID: String?
+    ) {
+        self.markedBlockIDs = markedBlockIDs
+        self.noteSpans = noteSpans
+        self.revealBlockID = revealBlockID
+        paintNotes()
+        refreshMarginMarks()
+        if revealBlockID != nil {
+            revealMarkedBlock()
+        }
+        reportBlockFrames()
+    }
+
+    public func refreshPaint(theme: EditorTheme, horizontalInset: CGFloat) {
+        controller.theme = theme
+        textContainerInset = UIEdgeInsets(top: 8, left: horizontalInset, bottom: 8, right: horizontalInset)
+        backgroundColor = theme.canvasColor
+        reload()
     }
 
     public func syncSelectionFromView() {
@@ -82,7 +108,10 @@ public final class EditorTextView: UITextView, UITextViewDelegate {
         do {
             selectedRange = range
             syncSelectionFromView()
-            if text == "\n" {
+            if text == "\t" {
+                handleTab(shift: false)
+                return false
+            } else if text == "\n" {
                 try controller.split()
             } else if text.isEmpty {
                 if range.length > 0 {
@@ -238,6 +267,47 @@ public final class EditorTextView: UITextView, UITextViewDelegate {
         return bounds.intersects(rect) || visibleRect.intersects(rect)
     }
 
+    public func offersAddNote() -> Bool {
+        syncSelectionFromView()
+        return controller.noteSelection() != nil
+    }
+
+    public func addNoteFromMenu() {
+        syncSelectionFromView()
+        guard let payload = controller.noteSelection() else { return }
+        onAddNote?(payload)
+    }
+
+    public func handleTab(shift: Bool) {
+        if !allowsEditing { return }
+        syncSelectionFromView()
+        if shift {
+            try? controller.outdent()
+        } else {
+            try? controller.indent()
+        }
+        reload()
+    }
+
+    public func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+        var actions = suggestedActions
+        if offersAddNote() {
+            let add = UIAction(title: "Add note") { [weak self] _ in
+                self?.addNoteFromMenu()
+            }
+            actions.append(add)
+        }
+        return UIMenu(children: actions)
+    }
+
+    public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if let key = presses.first?.key, key.keyCode == .keyboardTab {
+            handleTab(shift: key.modifierFlags.contains(.shift))
+            return
+        }
+        super.pressesBegan(presses, with: event)
+    }
+
     @objc private func handleNoteTap(_ gesture: UITapGestureRecognizer) {
         let point = gesture.location(in: self)
         guard let position = closestPosition(to: point) else { return }
@@ -283,6 +353,8 @@ public final class EditorTextView: NSTextView, NSTextViewDelegate {
     public var revealNote: NoteReveal?
     public var onSelectNote: ((String) -> Void)?
     public var onSelection: ((NoteSelection?) -> Void)?
+    public var onAddNote: ((NoteSelection?) -> Void)?
+    public private(set) var reloadCount = 0
     private var applying = false
     private var marginMarks: [String: NSView] = [:]
 
@@ -305,6 +377,7 @@ public final class EditorTextView: NSTextView, NSTextViewDelegate {
     required init?(coder: NSCoder) { nil }
 
     public func reload() {
+        reloadCount += 1
         applying = true
         textStorage?.setAttributedString(controller.attributedString())
         setSelectedRange(EditorSelection.range(for: controller.state.selection, in: attributedString(), doc: controller.state.doc))
@@ -313,6 +386,29 @@ public final class EditorTextView: NSTextView, NSTextViewDelegate {
         paintNotes()
         refreshMarginMarks()
         reportBlockFrames()
+    }
+
+    public func applyReview(
+        markedBlockIDs: Set<String>,
+        noteSpans: [NoteSpan],
+        revealBlockID: String?
+    ) {
+        self.markedBlockIDs = markedBlockIDs
+        self.noteSpans = noteSpans
+        self.revealBlockID = revealBlockID
+        paintNotes()
+        refreshMarginMarks()
+        if revealBlockID != nil {
+            revealMarkedBlock()
+        }
+        reportBlockFrames()
+    }
+
+    public func refreshPaint(theme: EditorTheme, horizontalInset: CGFloat) {
+        controller.theme = theme
+        textContainerInset = NSSize(width: horizontalInset, height: 8)
+        backgroundColor = theme.canvasColor
+        reload()
     }
 
     public func syncSelectionFromView() {
@@ -350,7 +446,10 @@ public final class EditorTextView: NSTextView, NSTextViewDelegate {
                 setSelectedRange(replacementRange)
             }
             syncSelectionFromView()
-            if text == "\n" {
+            if text == "\t" {
+                handleTab(shift: false)
+                return
+            } else if text == "\n" {
                 try controller.split()
             } else {
                 try controller.insertText(text)
@@ -363,6 +462,51 @@ public final class EditorTextView: NSTextView, NSTextViewDelegate {
         if !allowsEditing { return }
         syncSelectionFromView()
         try? controller.split()
+        reload()
+    }
+
+    public override func insertTab(_ sender: Any?) {
+        handleTab(shift: false)
+    }
+
+    public override func insertBacktab(_ sender: Any?) {
+        handleTab(shift: true)
+    }
+
+    public override func menu(for event: NSEvent) -> NSMenu? {
+        let menu = super.menu(for: event) ?? NSMenu()
+        if offersAddNote() {
+            menu.addItem(.separator())
+            let item = NSMenuItem(title: "Add note", action: #selector(addNoteMenuItem(_:)), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    @objc private func addNoteMenuItem(_ sender: Any?) {
+        addNoteFromMenu()
+    }
+
+    public func offersAddNote() -> Bool {
+        syncSelectionFromView()
+        return controller.noteSelection() != nil
+    }
+
+    public func addNoteFromMenu() {
+        syncSelectionFromView()
+        guard let payload = controller.noteSelection() else { return }
+        onAddNote?(payload)
+    }
+
+    public func handleTab(shift: Bool) {
+        if !allowsEditing { return }
+        syncSelectionFromView()
+        if shift {
+            try? controller.outdent()
+        } else {
+            try? controller.indent()
+        }
         reload()
     }
 
