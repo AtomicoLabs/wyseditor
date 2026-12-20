@@ -12,3 +12,6 @@ wys-core = { workspace = true }
 wys-codec = { workspace = true }
 serde_json = { workspace = true }
 jni = "0.21"
+
+[dev-dependencies]
+jni = { version = "0.21", features = ["invocation"] }

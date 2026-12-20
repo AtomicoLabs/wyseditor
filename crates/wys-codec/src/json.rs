@@ -14,5 +14,5 @@ pub fn doc_from_json(input: &str) -> Result<Document, CodecError> {
 }
 
 pub fn doc_to_json(doc: &Document) -> Result<String, CodecError> {
-    serde_json::to_string(doc).map_err(|e| CodecError::Message(e.to_string()))
+    Ok(serde_json::to_string(doc).expect("document serializes"))
 }

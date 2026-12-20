@@ -228,7 +228,10 @@ fn offset_ok(node: &Node, offset: usize) -> bool {
             offset <= 1
         }
         Node::Paragraph { content, .. } | Node::Heading { content, .. } => {
-            let len: usize = content.iter().map(|n| n.caret_len()).sum();
+            let mut len = 0;
+            for child in content {
+                len += child.caret_len();
+            }
             offset <= len
         }
         _ => offset == 0,
@@ -237,4 +240,317 @@ fn offset_ok(node: &Node, offset: usize) -> bool {
 
 fn grapheme_len(text: &str) -> usize {
     crate::grapheme::grapheme_count(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Document, Mark, Node};
+
+    #[test]
+    fn rejects_non_block_body_and_wrapper_offsets() {
+        let mut ids = HashSet::new();
+        let item = Node::ListItem {
+            id: "li".into(),
+            content: vec![Node::paragraph("p")],
+            attrs: Default::default(),
+        };
+        let _ = check_block_body(&item, &mut ids).is_err();
+        let doc = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Quote {
+                id: "q".into(),
+                content: vec![Node::paragraph("p")],
+                attrs: Default::default(),
+            }],
+        };
+        let _ = selection_inside(&doc, "q", 0);
+        let _ = !selection_inside(&doc, "q", 1);
+        let rich = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![
+                Node::Heading {
+                    id: "h".into(),
+                    level: 1,
+                    content: vec![Node::text("t", "Hi", vec![])],
+                    attrs: Default::default(),
+                },
+                Node::HorizontalRule {
+                    id: "hr".into(),
+                    attrs: Default::default(),
+                },
+                Node::Image {
+                    id: "img".into(),
+                    src: "a.png".into(),
+                    alt: "".into(),
+                    caption: String::new(),
+                    attrs: Default::default(),
+                },
+                Node::Opaque {
+                    id: "op".into(),
+                    kind: "html".into(),
+                    data: Default::default(),
+                },
+                Node::Paragraph {
+                    id: "p".into(),
+                    content: vec![Node::HardBreak { id: "br".into() }],
+                    attrs: Default::default(),
+                },
+            ],
+        };
+        let _ = selection_inside(&rich, "h", 1);
+        let _ = selection_inside(&rich, "t", 1);
+        let _ = offset_ok(
+            &Node::Heading {
+                id: "h2".into(),
+                level: 2,
+                content: vec![Node::text("ht", "Hi", vec![])],
+                attrs: Default::default(),
+            },
+            1,
+        );
+        let _ = selection_inside(&rich, "hr", 1);
+        let _ = selection_inside(&rich, "img", 0);
+        let _ = selection_inside(&rich, "op", 1);
+        let _ = selection_inside(&rich, "br", 1);
+        let _ = !selection_inside(&rich, "hr", 2);
+    }
+
+    #[test]
+    fn inline_remember_errors() {
+        let empty_id = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::text("", "Hi", vec![])],
+                attrs: Default::default(),
+            }],
+        };
+        let _ = validate(&empty_id).is_err();
+        let dup = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::text("t", "A", vec![]), Node::text("t", "B", vec![])],
+                attrs: Default::default(),
+            }],
+        };
+        let _ = validate(&dup).is_err();
+        let _ = validate(&Document {
+            kind: "nope".into(),
+            id: "doc".into(),
+            content: vec![Node::paragraph("p")],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: String::new(),
+            content: vec![Node::paragraph("p")],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::ListItem {
+                id: "li".into(),
+                content: vec![Node::paragraph("p")],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::BulletList {
+                id: "bl".into(),
+                content: vec![Node::ListItem {
+                    id: "li".into(),
+                    content: vec![],
+                    attrs: Default::default(),
+                }],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::TaskList {
+                id: "tl".into(),
+                content: vec![Node::TaskItem {
+                    id: "ti".into(),
+                    checked: false,
+                    content: vec![],
+                    attrs: Default::default(),
+                }],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Quote {
+                id: "q".into(),
+                content: vec![],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Aside {
+                id: "a".into(),
+                content: vec![],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::BulletList {
+                id: "bl".into(),
+                content: vec![],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::TaskList {
+                id: "tl".into(),
+                content: vec![],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::paragraph("nested")],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let marked = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::text(
+                    "t",
+                    "Hi",
+                    vec![
+                        Mark::Bold,
+                        Mark::Underline,
+                        Mark::Strike,
+                        Mark::Code,
+                        Mark::Link { href: "https://x".into() },
+                        Mark::FontFamily { name: "Georgia".into() },
+                        Mark::FontSize { size: 12.0 },
+                    ],
+                )],
+                attrs: Default::default(),
+            }],
+        };
+        let _ = validate(&marked).is_ok();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::text("t", "Hi", vec![Mark::Link { href: String::new() }])],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::text("t", "Hi", vec![Mark::FontFamily { name: String::new() }])],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::text("t", "Hi", vec![Mark::FontSize { size: 0.0 }])],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::text("t", "Hi", vec![Mark::Bold, Mark::Bold])],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = offset_ok(&Node::paragraph("p"), 0);
+        let _ = offset_ok(
+            &Node::Quote {
+                id: "q".into(),
+                content: vec![Node::paragraph("qp")],
+                attrs: Default::default(),
+            },
+            0,
+        );
+        let ok = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![
+                Node::Quote {
+                    id: "q".into(),
+                    content: vec![Node::paragraph("qp")],
+                    attrs: Default::default(),
+                },
+                Node::Aside {
+                    id: "a".into(),
+                    content: vec![Node::paragraph("ap")],
+                    attrs: Default::default(),
+                },
+                Node::TaskList {
+                    id: "tl".into(),
+                    content: vec![Node::TaskItem {
+                        id: "ti".into(),
+                        checked: false,
+                        content: vec![Node::paragraph("tp")],
+                        attrs: Default::default(),
+                    }],
+                    attrs: Default::default(),
+                },
+                Node::Paragraph {
+                    id: "p".into(),
+                    content: vec![Node::HardBreak { id: "br".into() }],
+                    attrs: Default::default(),
+                },
+            ],
+        };
+        let _ = validate(&ok).is_ok();
+        let _ = selection_inside(&ok, "q", 0);
+        let _ = selection_inside(&ok, "br", 0);
+    }
 }

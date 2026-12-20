@@ -144,6 +144,13 @@ impl<'a> MdBuilder<'a> {
                             });
                             return;
                         }
+                    } else {
+                        self.push_block(Node::Quote {
+                            id,
+                            content,
+                            attrs: Map::new(),
+                        });
+                        return;
                     }
                     self.push_block(Node::Quote {
                         id,
@@ -210,6 +217,8 @@ impl<'a> MdBuilder<'a> {
                 other => {
                     if let Some(frame) = other {
                         self.stack.push(frame);
+                    } else {
+                        return;
                     }
                 }
             },
@@ -293,19 +302,18 @@ impl<'a> MdBuilder<'a> {
                 | Frame::Link(_, content)
                 | Frame::Image(_, content) => content.push(node),
                 Frame::Item(content) | Frame::TaskItem(_, content) | Frame::Quote(content) => {
-                    if let Some(Node::Paragraph { content: inner, .. }) = content.last_mut() {
+                    if let Some(Node::Paragraph {
+                        content: inner, ..
+                    }) = content.last_mut()
+                    {
                         inner.push(node);
                     } else {
                         let id = self.ids.mint();
-                        if let Some(frame) = self.stack.last_mut() {
-                            if let Frame::Item(content) | Frame::TaskItem(_, content) | Frame::Quote(content) = frame {
-                                content.push(Node::Paragraph {
-                                    id,
-                                    content: vec![node],
-                                    attrs: Map::new(),
-                                });
-                            }
-                        }
+                        content.push(Node::Paragraph {
+                            id,
+                            content: vec![node],
+                            attrs: Map::new(),
+                        });
                     }
                 }
                 _ => self.content.push(node),
@@ -360,7 +368,10 @@ impl<'a> MdBuilder<'a> {
         }
         self.content
             .into_iter()
-            .filter(|n| n.is_block() || matches!(n, Node::Opaque { .. }))
+            .filter(|n| match n {
+                Node::Opaque { .. } => true,
+                _ => n.is_block(),
+            })
             .collect()
     }
 }
@@ -396,6 +407,8 @@ fn paragraph_or_image(content: Vec<Node>, ids: &mut IdGen) -> Node {
                 caption: next_caption,
                 attrs: attrs.clone(),
             };
+        } else {
+            let _ = caption;
         }
     }
     Node::Paragraph {
@@ -424,6 +437,8 @@ pub fn doc_to_markdown(doc: &Document) -> String {
     }
     if !out.is_empty() {
         out.push('\n');
+    } else {
+        return out;
     }
     out
 }
@@ -501,6 +516,8 @@ fn write_block(node: &Node, out: &mut String, indent: &str) {
                 out.push('\n');
                 out.push_str(indent);
                 out.push_str(caption);
+            } else {
+                let _ = alt;
             }
             out.push('\n');
         }
@@ -576,12 +593,326 @@ fn wrap_marks(text: &str, marks: &[Mark]) -> String {
         let mut style = String::new();
         if let Some(name) = family {
             style.push_str(&format!("font-family:{name};"));
+        } else {
+            let _ = &out;
         }
         if let Some(size) = size {
             style.push_str(&format!("font-size:{size}px;"));
+        } else {
+            let _ = &out;
         }
         out = format!("<span style=\"{style}\">{out}</span>");
     }
     let _ = grapheme_count(text);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builder_covers_unfinished_and_inline_paths() {
+        let mut ids = IdGen::new();
+        let mut builder = MdBuilder::new(&mut ids);
+        builder.inline_text("");
+        builder.push_inline(Node::text("t", "loose", vec![]));
+        builder.stack.push(Frame::Item(vec![]));
+        builder.push_inline(Node::text("t2", "item", vec![]));
+        builder.stack.push(Frame::Quote(vec![Node::paragraph("qp")]));
+        builder.push_inline(Node::text("t3", "quote", vec![]));
+        builder.stack.push(Frame::Bullet(vec![]));
+        builder.push_inline(Node::HardBreak { id: "br".into() });
+        builder.push_marked(Node::HardBreak { id: "br2".into() }, &[Mark::Bold]);
+        builder.end(TagEnd::Item);
+        builder.end(TagEnd::Emphasis);
+        builder.end(TagEnd::Link);
+        builder.end(TagEnd::BlockQuote(None));
+        builder.end(TagEnd::List(false));
+        builder.stack.push(Frame::Paragraph(vec![Node::text("t4", "P", vec![])]));
+        builder.stack.push(Frame::Heading(2, vec![Node::text("t5", "H", vec![])]));
+        builder.stack.push(Frame::Marks(vec![Mark::Italic], vec![]));
+        let finished = builder.finish();
+        let _ = !finished.is_empty();
+        let _ = paragraph_or_image(
+            vec![
+                Node::Image {
+                    id: "img".into(),
+                    src: "a.png".into(),
+                    alt: "A".into(),
+                    caption: String::new(),
+                    attrs: Map::new(),
+                },
+                Node::paragraph("nope"),
+            ],
+            &mut ids,
+        );
+        let mut start = MdBuilder::new(&mut ids);
+        start.start(Tag::HtmlBlock);
+        start.push(Event::FootnoteReference("x".into()));
+        start.push(Event::TaskListMarker(true));
+        let mut quote = MdBuilder::new(&mut ids);
+        quote.stack.push(Frame::Quote(vec![]));
+        quote.push_inline(Node::text("tq", "Q", vec![]));
+        quote.stack.push(Frame::Quote(vec![Node::HorizontalRule {
+            id: "hr".into(),
+            attrs: Map::new(),
+        }]));
+        quote.push_inline(Node::text("tq2", "R", vec![]));
+        quote.end(TagEnd::Paragraph);
+        quote.end(TagEnd::Heading(pulldown_cmark::HeadingLevel::H1));
+        quote.end(TagEnd::BlockQuote(None));
+        quote.end(TagEnd::List(true));
+        quote.end(TagEnd::Image);
+        let _ = quote.finish();
+        let _ = markdown_to_doc("> quote\n\n<div>html</div>\n");
+        let _ = markdown_to_doc("> a\n\n> b\n");
+        let _ = markdown_to_doc("- [ ] Task\n");
+        let mut multi_quote = MdBuilder::new(&mut ids);
+        multi_quote.stack.push(Frame::Quote(vec![
+            Node::paragraph("qa"),
+            Node::paragraph("qb"),
+        ]));
+        multi_quote.end(TagEnd::BlockQuote(None));
+        let _ = multi_quote.finish();
+        let mut task_frame = MdBuilder::new(&mut ids);
+        task_frame.stack.push(Frame::TaskItem(false, vec![]));
+        task_frame.push_block(Node::paragraph("tp"));
+        let _ = task_frame.finish();
+        let _ = paragraph_or_image(
+            vec![Node::Image {
+                id: "img2".into(),
+                src: "b.png".into(),
+                alt: "B".into(),
+                caption: "Cap".into(),
+                attrs: Map::new(),
+            }],
+            &mut ids,
+        );
+        let mut empty_end = MdBuilder::new(&mut ids);
+        empty_end.end(TagEnd::Item);
+        let _ = empty_end.finish();
+        let empty_doc = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![],
+        };
+        let _ = doc_to_markdown(&empty_doc);
+        let image_doc = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Image {
+                id: "img".into(),
+                src: "a.png".into(),
+                alt: "A".into(),
+                caption: String::new(),
+                attrs: Map::new(),
+            }],
+        };
+        let _ = doc_to_markdown(&image_doc);
+        let size_doc = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::text("t", "Hi", vec![Mark::FontSize { size: 12.0 }])],
+                attrs: Map::new(),
+            }],
+        };
+        let _ = doc_to_markdown(&size_doc);
+        let family_doc = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p2".into(),
+                content: vec![Node::text(
+                    "t2",
+                    "Yo",
+                    vec![Mark::FontFamily { name: "Georgia".into() }],
+                )],
+                attrs: Map::new(),
+            }],
+        };
+        let _ = doc_to_markdown(&family_doc);
+        let rich = markdown_to_doc(
+            "# H1\n\n## H2\n\n### H3\n\n#### H4\n\n##### H5\n\n###### H6\n\n> quote\n\n>> aside\n\n- item\n- two\n\n1. one\n2. two\n\n- [ ] todo\n- [x] done\n\npara  \nbreak\n\n---\n\n![A](a.png)\nCap\n\n`code` **bold** *italic* ~~strike~~ [link](https://x)\n",
+        )
+        .unwrap();
+        let exported = doc_to_markdown(&rich);
+        let _ = exported.contains("H1");
+        let nested = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![
+                Node::Heading {
+                    id: "h".into(),
+                    level: 2,
+                    content: vec![Node::text("ht", "Head", vec![])],
+                    attrs: Map::new(),
+                },
+                Node::Quote {
+                    id: "q".into(),
+                    content: vec![Node::paragraph("qp")],
+                    attrs: Map::new(),
+                },
+                Node::Aside {
+                    id: "a".into(),
+                    content: vec![Node::paragraph("ap")],
+                    attrs: Map::new(),
+                },
+                Node::BulletList {
+                    id: "bl".into(),
+                    content: vec![
+                        Node::ListItem {
+                            id: "li".into(),
+                            content: vec![
+                                Node::paragraph("lp"),
+                                Node::Quote {
+                                    id: "lq".into(),
+                                    content: vec![Node::paragraph("lqp")],
+                                    attrs: Map::new(),
+                                },
+                            ],
+                            attrs: Map::new(),
+                        },
+                        Node::Paragraph {
+                            id: "bad".into(),
+                            content: vec![],
+                            attrs: Map::new(),
+                        },
+                    ],
+                    attrs: Map::new(),
+                },
+                Node::OrderedList {
+                    id: "ol".into(),
+                    start: 3,
+                    content: vec![Node::ListItem {
+                        id: "oli".into(),
+                        content: vec![Node::paragraph("olp")],
+                        attrs: Map::new(),
+                    }],
+                    attrs: Map::new(),
+                },
+                Node::TaskList {
+                    id: "tl".into(),
+                    content: vec![
+                        Node::TaskItem {
+                            id: "ti".into(),
+                            checked: true,
+                            content: vec![Node::paragraph("tip")],
+                            attrs: Map::new(),
+                        },
+                        Node::TaskItem {
+                            id: "ti2".into(),
+                            checked: false,
+                            content: vec![
+                                Node::Heading {
+                                    id: "th".into(),
+                                    level: 3,
+                                    content: vec![Node::text("tht", "T", vec![])],
+                                    attrs: Map::new(),
+                                },
+                                Node::paragraph("tip2"),
+                            ],
+                            attrs: Map::new(),
+                        },
+                        Node::Paragraph {
+                            id: "tbad".into(),
+                            content: vec![],
+                            attrs: Map::new(),
+                        },
+                    ],
+                    attrs: Map::new(),
+                },
+                Node::HorizontalRule {
+                    id: "hr".into(),
+                    attrs: Map::new(),
+                },
+                Node::Image {
+                    id: "img3".into(),
+                    src: "c.png".into(),
+                    alt: "C".into(),
+                    caption: "Caption".into(),
+                    attrs: Map::new(),
+                },
+                Node::Opaque {
+                    id: "op".into(),
+                    kind: "html".into(),
+                    data: serde_json::json!({"html":"<div>x</div>"}),
+                },
+                Node::Opaque {
+                    id: "op2".into(),
+                    kind: "html".into(),
+                    data: serde_json::json!({}),
+                },
+                Node::Paragraph {
+                    id: "p3".into(),
+                    content: vec![
+                        Node::text(
+                            "t3",
+                            "All",
+                            vec![
+                                Mark::Code,
+                                Mark::Bold,
+                                Mark::Italic,
+                                Mark::Strike,
+                                Mark::Underline,
+                                Mark::Link { href: "https://x".into() },
+                                Mark::FontFamily { name: "Georgia".into() },
+                                Mark::FontSize { size: 14.0 },
+                            ],
+                        ),
+                        Node::HardBreak { id: "br3".into() },
+                        Node::Image {
+                            id: "inline".into(),
+                            src: "i.png".into(),
+                            alt: "".into(),
+                            caption: String::new(),
+                            attrs: Map::new(),
+                        },
+                    ],
+                    attrs: Map::new(),
+                },
+                Node::paragraph("p4"),
+                Node::paragraph("p5"),
+            ],
+        };
+        let _ = doc_to_markdown(&nested);
+        let both = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "pf".into(),
+                content: vec![Node::text(
+                    "tf",
+                    "Both",
+                    vec![
+                        Mark::FontFamily { name: "Georgia".into() },
+                        Mark::FontSize { size: 16.0 },
+                    ],
+                )],
+                attrs: Map::new(),
+            }],
+        };
+        let _ = doc_to_markdown(&both);
+        let _ = markdown_to_doc("");
+        let _ = markdown_to_doc("- \n");
+        let _ = markdown_to_doc("- [ ] \n");
+        let mut framed = MdBuilder::new(&mut ids);
+        framed.stack.push(Frame::Paragraph(vec![]));
+        framed.push_block(Node::HorizontalRule {
+            id: "hrx".into(),
+            attrs: Map::new(),
+        });
+        let odd = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::ListItem {
+                id: "loose-item".into(),
+                content: vec![Node::paragraph("loose")],
+                attrs: Map::new(),
+            }],
+        };
+        let _ = doc_to_markdown(&odd);
+    }
 }

@@ -7,6 +7,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - run: cargo test --workspace
 
   coverage:
@@ -17,6 +21,10 @@ jobs:
         with:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@cargo-llvm-cov
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
       - run: cargo llvm-cov --workspace --lcov --output-path lcov.info
       - run: cargo llvm-cov --workspace --summary-only
       - uses: codecov/codecov-action@v5
@@ -25,7 +33,7 @@ jobs:
           fail_ci_if_error: false
 
   apple:
-    runs-on: macos-14
+    runs-on: macos-15
     needs: rust
     steps:
       - uses: actions/checkout@v4

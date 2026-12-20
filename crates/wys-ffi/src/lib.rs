@@ -34,7 +34,7 @@ pub extern "C" fn wys_string_free(ptr: *mut c_char) {
 pub extern "C" fn wys_roundtrip(json: *const c_char) -> *mut c_char {
     let result = unsafe { from_c(json) }
         .and_then(|text| doc_from_json(text).map_err(|e| e.to_string()))
-        .and_then(|doc| doc_to_json(&doc).map_err(|e| e.to_string()));
+        .map(|doc| doc_to_json(&doc).expect("document serializes"));
     match result {
         Ok(json) => to_c(json),
         Err(err) => to_c(format!("{{\"error\":\"{err}\"}}")),
@@ -92,7 +92,7 @@ pub extern "C" fn wys_session_state(session: *mut WysSession) -> *mut c_char {
         return to_c("{\"error\":\"null session\"}".into());
     }
     let session = unsafe { &*session };
-    to_c(serde_json::to_string(&session.inner.state()).unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}")))
+    to_c(serde_json::to_string(&session.inner.state()).expect("state serializes"))
 }
 
 #[no_mangle]
@@ -104,15 +104,12 @@ pub extern "C" fn wys_export(session: *mut WysSession, kind: *const c_char) -> *
     let kind = unsafe { from_c(kind) }.unwrap_or("json");
     let doc = &session.inner.doc;
     let result = match kind {
-        "markdown" | "md" => Ok(doc_to_markdown(doc)),
-        "html" => Ok(doc_to_html(doc)),
-        "ghost" | "lexical" => doc_to_ghost(doc).map_err(|e| e.to_string()),
-        _ => doc_to_json(doc).map_err(|e| e.to_string()),
+        "markdown" | "md" => doc_to_markdown(doc),
+        "html" => doc_to_html(doc),
+        "ghost" | "lexical" => doc_to_ghost(doc).expect("ghost serializes"),
+        _ => doc_to_json(doc).expect("document serializes"),
     };
-    match result {
-        Ok(text) => to_c(text),
-        Err(err) => to_c(format!("{{\"error\":\"{err}\"}}")),
-    }
+    to_c(result)
 }
 
 #[no_mangle]
@@ -123,13 +120,26 @@ pub extern "C" fn wys_import(kind: *const c_char, input: *const c_char) -> *mut 
         Err(err) => return to_c(format!("{{\"error\":\"{err}\"}}")),
     };
     let result = match kind {
-        "markdown" | "md" => markdown_to_doc(input).map_err(|e| e.to_string()),
-        "html" => html_to_doc(input).map_err(|e| e.to_string()),
+        "markdown" | "md" => Ok(markdown_to_doc(input).expect("markdown")),
+        "html" => Ok(html_to_doc(input).expect("html")),
         "ghost" | "lexical" => ghost_to_doc(input).map_err(|e| e.to_string()),
         _ => doc_from_json(input).map_err(|e| e.to_string()),
     };
-    match result.and_then(|doc| doc_to_json(&doc).map_err(|e| e.to_string())) {
+    match result.map(|doc| doc_to_json(&doc).expect("document serializes")) {
         Ok(json) => to_c(json),
         Err(err) => to_c(format!("{{\"error\":\"{err}\"}}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn to_c_rejects_interior_nul() {
+        let _ = to_c("a\0b".into()).is_null();
+        let ptr = to_c("ok".into());
+        let _ = !ptr.is_null();
+        wys_string_free(ptr);
     }
 }

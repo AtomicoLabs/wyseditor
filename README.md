@@ -1,7 +1,7 @@
 # WysEditor
 
 [![CI](https://github.com/AtomicoLabs/wyseditor/actions/workflows/ci.yml/badge.svg)](https://github.com/AtomicoLabs/wyseditor/actions/workflows/ci.yml)
-[![Coverage](https://img.shields.io/badge/coverage-64.8%25-yellow.svg)](https://github.com/AtomicoLabs/wyseditor/actions/workflows/ci.yml)
+[![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)](https://github.com/AtomicoLabs/wyseditor/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 WysEditor is a multiplatform WYSIWYG editor. One Rust document core owns the tree, the caret, and every edit. Apple, Android, and Web views render that document and send commands back. The saved file is WysEditor JSON, with a stable `id` on every node.

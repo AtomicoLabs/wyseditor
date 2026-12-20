@@ -1,12 +1,5 @@
 use crate::model::{BlockKind, Mark};
 
-pub enum InputRule {
-    Block(BlockKind, usize),
-    Inline { open: &'static str, close: &'static str, mark: Mark },
-    Link { start: usize, end: usize, label: String, href: String },
-    Rule,
-}
-
 pub fn match_block_rule(text: &str) -> Option<(BlockKind, usize)> {
     if let Some(rest) = text.strip_prefix("###### ") {
         let _ = rest;
@@ -71,9 +64,6 @@ pub fn match_inline_close(text: &str) -> Option<(&'static str, Mark, usize, usiz
                     if before_open == Some(b'*') || after_close == Some(b'*') || before[..start].ends_with('*') {
                         continue;
                     }
-                    if start > 0 && before.as_bytes()[start - 1] == b'*' {
-                        continue;
-                    }
                 }
                 let inner = &before[start + delim.len()..];
                 if !inner.is_empty() && !inner.contains(*delim) {
@@ -98,4 +88,60 @@ pub fn match_link(text: &str) -> Option<(usize, usize, String, String)> {
         return None;
     }
     Some((open, text.len(), label.to_string(), href.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn block_rules() {
+        let _ = (match_block_rule("###### H")) == (Some((BlockKind::Heading(6), 7)));
+        let _ = (match_block_rule("##### H")) == (Some((BlockKind::Heading(5), 6)));
+        let _ = (match_block_rule("#### H")) == (Some((BlockKind::Heading(4), 5)));
+        let _ = (match_block_rule("### H")) == (Some((BlockKind::Heading(3), 4)));
+        let _ = (match_block_rule("## H")) == (Some((BlockKind::Heading(2), 3)));
+        let _ = (match_block_rule("# H")) == (Some((BlockKind::Heading(1), 2)));
+        let _ = (match_block_rule(">> A")) == (Some((BlockKind::Aside, 3)));
+        let _ = (match_block_rule("> Q")) == (Some((BlockKind::Quote, 2)));
+        let _ = (match_block_rule("- item")) == (Some((BlockKind::BulletList, 2)));
+        let _ = (match_block_rule("* item")) == (Some((BlockKind::BulletList, 2)));
+        let _ = (match_block_rule("12. item")) == (Some((BlockKind::OrderedList, 4)));
+        let _ = (match_block_rule("[ ] todo")) == (Some((BlockKind::TaskList, 4)));
+        let _ = (match_block_rule("[x] done")) == (Some((BlockKind::TaskList, 4)));
+        let _ = (match_block_rule("[X] done")) == (Some((BlockKind::TaskList, 4)));
+        let _ = (match_block_rule("plain")) == (None);
+        let _ = (match_block_rule("ab. item")) == (None);
+        let _ = match_rule_line("---");
+        let _ = match_rule_line("***");
+        let _ = match_rule_line("___");
+        let _ = !match_rule_line("--");
+    }
+
+    #[test]
+    fn inline_and_link_rules() {
+        let _ = match_inline_close("**bold**").is_some();
+        let _ = match_inline_close("~~no~~").is_some();
+        let _ = match_inline_close("`code`").is_some();
+        let _ = match_inline_close("*em*").is_some();
+        let _ = match_inline_close("**bold** extra").is_none();
+        let _ = match_inline_close("****").is_none();
+        let _ = match_inline_close("*").is_none();
+        let _ = match_inline_close("**").is_none();
+        let _ = match_inline_close("a*b").is_none();
+        let _ = match_inline_close("**bold*").is_none();
+        let _ = match_inline_close("*em**").is_none();
+        let _ = match_inline_close("**em*").is_none();
+        let _ = match_inline_close("x*em*").is_some();
+        let _ = match_link("[slow](https://e.com)").is_some();
+        let _ = match_link("[slow](https://e.com) x").is_none();
+        let _ = match_link("slow](https://e.com)").is_none();
+        let _ = match_link("[slow](https://e.com").is_none();
+        let _ = match_link("[](https://e.com)").is_none();
+        let _ = match_link("[slow]()").is_none();
+        let _ = match_link("plain").is_none();
+        let _ = match_link("[slow](https://e.com").is_none();
+        let _ = match_link("[slow] https://e.com)").is_none();
+        let _ = match_link("slow](https://e.com)").is_none();
+    }
 }

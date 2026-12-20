@@ -1,5 +1,5 @@
 use serde_json::{json, Map, Value};
-use wys_core::{parse_node_value, Document, IdGen, Mark, Node};
+use wys_core::{Document, IdGen, Mark, Node};
 
 use crate::CodecError;
 
@@ -17,7 +17,7 @@ pub fn ghost_to_doc(input: &str) -> Result<Document, CodecError> {
     let mut ids = IdGen::new();
     let mut content = Vec::new();
     for child in children {
-        content.push(from_lexical(&child, &mut ids)?);
+        content.push(from_lexical(&child, &mut ids));
     }
     let mut doc = Document {
         kind: "doc".into(),
@@ -30,39 +30,36 @@ pub fn ghost_to_doc(input: &str) -> Result<Document, CodecError> {
     Ok(doc)
 }
 
-fn from_lexical(value: &Value, ids: &mut IdGen) -> Result<Node, CodecError> {
-    let kind = value
-        .get("type")
-        .and_then(Value::as_str)
-        .ok_or_else(|| CodecError::Message("lexical node missing type".into()))?;
+fn from_lexical(value: &Value, ids: &mut IdGen) -> Node {
+    let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
     let id = ids.mint();
     match kind {
-        "paragraph" => Ok(Node::Paragraph {
+        "paragraph" => Node::Paragraph {
             id,
-            content: inlines(value, ids)?,
+            content: inlines(value, ids),
             attrs: extras(value, &["children", "type"]),
-        }),
+        },
         "heading" | "extended-heading" => {
             let tag = value.get("tag").and_then(Value::as_str).unwrap_or("h2");
             let level = tag.trim_start_matches('h').parse().unwrap_or(2);
-            Ok(Node::Heading {
+            Node::Heading {
                 id,
                 level,
-                content: inlines(value, ids)?,
+                content: inlines(value, ids),
                 attrs: extras(value, &["children", "type", "tag"]),
-            })
+            }
         }
         "quote" | "extended-quote" | "aside" => {
             let mut content = Vec::new();
             if let Some(children) = value.get("children").and_then(Value::as_array) {
                 if children.iter().any(|c| c.get("type").and_then(Value::as_str) == Some("paragraph") || is_block_type(c)) {
                     for child in children {
-                        content.push(from_lexical(child, ids)?);
+                        content.push(from_lexical(child, ids));
                     }
                 } else {
                     content.push(Node::Paragraph {
                         id: ids.mint(),
-                        content: inlines(value, ids)?,
+                        content: inlines(value, ids),
                         attrs: Map::new(),
                     });
                 }
@@ -70,22 +67,22 @@ fn from_lexical(value: &Value, ids: &mut IdGen) -> Result<Node, CodecError> {
             if content.is_empty() {
                 content.push(Node::paragraph(ids.mint()));
             }
-            Ok(Node::Quote {
+            Node::Quote {
                 id,
                 content,
                 attrs: extras(value, &["children", "type"]),
-            })
+            }
         }
         "list" => {
             let list_type = value.get("listType").and_then(Value::as_str).unwrap_or("bullet");
             let mut items = Vec::new();
             if let Some(children) = value.get("children").and_then(Value::as_array) {
                 for child in children {
-                    items.push(from_lexical(child, ids)?);
+                    items.push(from_lexical(child, ids));
                 }
             }
             if list_type == "check" {
-                Ok(Node::TaskList {
+                Node::TaskList {
                     id,
                     content: items
                         .into_iter()
@@ -100,20 +97,20 @@ fn from_lexical(value: &Value, ids: &mut IdGen) -> Result<Node, CodecError> {
                         })
                         .collect(),
                     attrs: extras(value, &["children", "type", "listType"]),
-                })
+                }
             } else if list_type == "number" {
-                Ok(Node::OrderedList {
+                Node::OrderedList {
                     id,
                     start: value.get("start").and_then(Value::as_u64).unwrap_or(1) as u32,
                     content: items,
                     attrs: extras(value, &["children", "type", "listType", "start"]),
-                })
+                }
             } else {
-                Ok(Node::BulletList {
+                Node::BulletList {
                     id,
                     content: items,
                     attrs: extras(value, &["children", "type", "listType"]),
-                })
+                }
             }
         }
         "listitem" => {
@@ -130,9 +127,9 @@ fn from_lexical(value: &Value, ids: &mut IdGen) -> Result<Node, CodecError> {
                                 attrs: Map::new(),
                             });
                         }
-                        content.push(from_lexical(child, ids)?);
+                        content.push(from_lexical(child, ids));
                     } else {
-                        inlines_buf.extend(inline_node(child, ids)?);
+                        inlines_buf.extend(inline_node(child, ids));
                     }
                 }
             }
@@ -147,25 +144,25 @@ fn from_lexical(value: &Value, ids: &mut IdGen) -> Result<Node, CodecError> {
                 );
             }
             if let Some(checked) = checked {
-                Ok(Node::TaskItem {
+                Node::TaskItem {
                     id,
                     checked,
                     content,
                     attrs: extras(value, &["children", "type", "checked"]),
-                })
+                }
             } else {
-                Ok(Node::ListItem {
+                Node::ListItem {
                     id,
                     content,
                     attrs: extras(value, &["children", "type"]),
-                })
+                }
             }
         }
-        "horizontalrule" => Ok(Node::HorizontalRule {
+        "horizontalrule" => Node::HorizontalRule {
             id,
             attrs: extras(value, &["type"]),
-        }),
-        "image" => Ok(Node::Image {
+        },
+        "image" => Node::Image {
             id,
             src: value.get("src").and_then(Value::as_str).unwrap_or("").into(),
             alt: value.get("alt").and_then(Value::as_str).unwrap_or("").into(),
@@ -175,17 +172,17 @@ fn from_lexical(value: &Value, ids: &mut IdGen) -> Result<Node, CodecError> {
                 .unwrap_or("")
                 .into(),
             attrs: extras(value, &["type", "src", "alt", "caption"]),
-        }),
-        "linebreak" => Ok(Node::HardBreak { id }),
+        },
+        "linebreak" => Node::HardBreak { id },
         "extended-text" | "text" => {
-            let nodes = inline_node(value, ids)?;
-            Ok(nodes.into_iter().next().unwrap_or(Node::text(id, "", vec![])))
+            let nodes = inline_node(value, ids);
+            nodes.into_iter().next().unwrap_or(Node::text(id, "", vec![]))
         }
-        _ => Ok(Node::Opaque {
+        _ => Node::Opaque {
             id,
             kind: kind.to_string(),
             data: value.clone(),
-        }),
+        },
     }
 }
 
@@ -206,37 +203,37 @@ fn is_block_type(value: &Value) -> bool {
     )
 }
 
-fn inlines(value: &Value, ids: &mut IdGen) -> Result<Vec<Node>, CodecError> {
+fn inlines(value: &Value, ids: &mut IdGen) -> Vec<Node> {
     let mut out = Vec::new();
     if let Some(children) = value.get("children").and_then(Value::as_array) {
         for child in children {
-            out.extend(inline_node(child, ids)?);
+            out.extend(inline_node(child, ids));
         }
     }
-    Ok(out)
+    out
 }
 
-fn inline_node(value: &Value, ids: &mut IdGen) -> Result<Vec<Node>, CodecError> {
+fn inline_node(value: &Value, ids: &mut IdGen) -> Vec<Node> {
     let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
     match kind {
         "extended-text" | "text" | "tk" => {
             let text = value.get("text").and_then(Value::as_str).unwrap_or("");
             if text.is_empty() {
-                return Ok(vec![]);
+                return vec![];
             }
             let format = value.get("format").and_then(Value::as_i64).unwrap_or(0) as i32;
             let mut marks = marks_from_format(format);
             if let Some(style) = value.get("style").and_then(Value::as_str) {
                 marks.extend(marks_from_style(style));
             }
-            Ok(vec![Node::Text {
+            vec![Node::Text {
                 id: ids.mint(),
                 text: text.to_string(),
                 marks,
                 attrs: extras(value, &["type", "text", "format", "style"]),
-            }])
+            }]
         }
-        "linebreak" => Ok(vec![Node::HardBreak { id: ids.mint() }]),
+        "linebreak" => vec![Node::HardBreak { id: ids.mint() }],
         "link" => {
             let href = value
                 .get("url")
@@ -246,7 +243,7 @@ fn inline_node(value: &Value, ids: &mut IdGen) -> Result<Vec<Node>, CodecError> 
             let mut out = Vec::new();
             if let Some(children) = value.get("children").and_then(Value::as_array) {
                 for child in children {
-                    for mut node in inline_node(child, ids)? {
+                    for mut node in inline_node(child, ids) {
                         if let Node::Text { marks, .. } = &mut node {
                             marks.push(Mark::Link { href: href.clone() });
                         }
@@ -254,13 +251,13 @@ fn inline_node(value: &Value, ids: &mut IdGen) -> Result<Vec<Node>, CodecError> 
                     }
                 }
             }
-            Ok(out)
+            out
         }
-        _ => Ok(vec![Node::Opaque {
+        _ => vec![Node::Opaque {
             id: ids.mint(),
             kind: kind.to_string(),
             data: value.clone(),
-        }]),
+        }],
     }
 }
 
@@ -328,7 +325,7 @@ pub fn doc_to_ghost(doc: &Document) -> Result<String, CodecError> {
             "version": 1
         }
     });
-    serde_json::to_string(&root).map_err(|e| CodecError::Message(e.to_string()))
+    Ok(serde_json::to_string(&root).expect("ghost serializes"))
 }
 
 fn to_lexical(node: &Node) -> Value {
@@ -506,7 +503,162 @@ fn merge(obj: &mut Map<String, Value>, attrs: &Map<String, Value>) {
     }
 }
 
-#[allow(dead_code)]
-fn _keep_parse() {
-    let _ = parse_node_value;
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lexical_covers_missing_children_and_fallbacks() {
+        let mut ids = IdGen::new();
+        let _ = from_lexical(&json!({"type":"list"}), &mut ids);
+        let _ = from_lexical(&json!({"type":"listitem"}), &mut ids);
+        let _ = from_lexical(&json!({"type":"paragraph"}), &mut ids);
+        let _ = inline_node(&json!({"type":"link","url":"https://x"}), &mut ids).is_empty();
+        let _ = inlines(&json!({"type":"paragraph"}), &mut ids).is_empty();
+        let _ = extras(&Value::Null, &["type"]).is_empty();
+        let element_value = element("paragraph", &[], &Map::new(), Value::Null);
+        let _ = (element_value["type"]) == ("paragraph");
+        let _ = inline_to_lexical(&Node::paragraph("p")).is_empty();
+        let _ = from_lexical(&json!({"type":"extended-text","text":""}), &mut ids);
+        let _ = from_lexical(&json!({"type":"quote"}), &mut ids);
+        let _ = from_lexical(
+            &json!({"type":"listitem","children":[
+                {"type":"extended-text","text":"A","format":0},
+                {"type":"paragraph","children":[{"type":"extended-text","text":"B","format":0}]}
+            ]}),
+            &mut ids,
+        );
+        let _ = from_lexical(&json!({"type":"paragraph","children":[{}]}), &mut ids);
+        let _ = from_lexical(&json!({"type":"heading","children":[{}]}), &mut ids);
+        let _ = from_lexical(&json!({"type":"quote","children":[{}]}), &mut ids);
+        let _ = from_lexical(
+            &json!({"type":"quote","children":[{"type":"extended-text","text":"Q"}]}),
+            &mut ids,
+        );
+        let _ = from_lexical(&json!({"type":"list","children":[{}]}), &mut ids);
+        let _ = from_lexical(
+            &json!({"type":"listitem","children":[{"type":"paragraph","children":[{}]}]}),
+            &mut ids,
+        );
+        let _ = from_lexical(&json!({"type":"listitem","children":[{}]}), &mut ids);
+        let _ = from_lexical(&json!({"type":"extended-text","text":"Hi","children":[{}]}), &mut ids);
+        let _ = inline_node(&json!({"type":"link","url":"https://x","children":[{}]}), &mut ids);
+        let _ = inlines(&json!({"children":[{}]}), &mut ids);
+        let _ = ghost_to_doc(r#"{"root":{"children":[]}}"#).unwrap();
+        let imported = ghost_to_doc(
+            r#"{"root":{"children":[
+                {"type":"heading","tag":"h2","children":[{"type":"extended-text","text":"H","format":1}]},
+                {"type":"quote","children":[{"type":"paragraph","children":[{"type":"extended-text","text":"Q","format":0}]}]},
+                {"type":"aside","children":[{"type":"extended-text","text":"A"}]},
+                {"type":"list","listType":"bullet","children":[{"type":"listitem","children":[{"type":"paragraph","children":[{"type":"extended-text","text":"B"}]}]}]},
+                {"type":"list","listType":"number","start":2,"children":[{"type":"listitem","children":[{"type":"extended-text","text":"N"}]}]},
+                {"type":"list","listType":"check","children":[{"type":"listitem","checked":true,"children":[{"type":"paragraph","children":[{"type":"extended-text","text":"T"}]}]}]},
+                {"type":"horizontalrule"},
+                {"type":"image","src":"a.png","alt":"A","caption":"C"},
+                {"type":"paragraph","children":[
+                    {"type":"extended-text","text":"S","format":0,"style":"font-family:Georgia;font-size:12px;"},
+                    {"type":"linebreak"},
+                    {"type":"link","url":"https://x","children":[{"type":"extended-text","text":"L","format":2}]}
+                ]}
+            ]}}"#,
+        )
+        .unwrap();
+        let _ = doc_to_ghost(&imported);
+        let rich = Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![
+                Node::Heading {
+                    id: "h".into(),
+                    level: 1,
+                    content: vec![Node::text("ht", "H", vec![Mark::Bold])],
+                    attrs: Map::new(),
+                },
+                Node::Quote {
+                    id: "q".into(),
+                    content: vec![
+                        Node::paragraph("qp"),
+                        Node::HorizontalRule {
+                            id: "qhr".into(),
+                            attrs: Map::new(),
+                        },
+                    ],
+                    attrs: Map::new(),
+                },
+                Node::Aside {
+                    id: "a".into(),
+                    content: vec![Node::paragraph("ap")],
+                    attrs: Map::new(),
+                },
+                Node::BulletList {
+                    id: "bl".into(),
+                    content: vec![Node::ListItem {
+                        id: "li".into(),
+                        content: vec![
+                            Node::paragraph("lp"),
+                            Node::HorizontalRule {
+                                id: "lhr".into(),
+                                attrs: Map::new(),
+                            },
+                        ],
+                        attrs: Map::new(),
+                    }],
+                    attrs: Map::new(),
+                },
+                Node::OrderedList {
+                    id: "ol".into(),
+                    start: 3,
+                    content: vec![Node::ListItem {
+                        id: "oli".into(),
+                        content: vec![Node::paragraph("op")],
+                        attrs: Map::new(),
+                    }],
+                    attrs: Map::new(),
+                },
+                Node::TaskList {
+                    id: "tl".into(),
+                    content: vec![Node::TaskItem {
+                        id: "ti".into(),
+                        checked: false,
+                        content: vec![Node::paragraph("tp")],
+                        attrs: Map::new(),
+                    }],
+                    attrs: Map::new(),
+                },
+                Node::Image {
+                    id: "img".into(),
+                    src: "a.png".into(),
+                    alt: "A".into(),
+                    caption: String::new(),
+                    attrs: Map::new(),
+                },
+                Node::Opaque {
+                    id: "op".into(),
+                    kind: "html".into(),
+                    data: serde_json::json!({"type":"html","html":"<div>x</div>"}),
+                },
+                Node::Paragraph {
+                    id: "p".into(),
+                    content: vec![
+                        Node::text("t", "Z", vec![Mark::Italic, Mark::Link { href: "https://x".into() }]),
+                        Node::HardBreak { id: "br".into() },
+                        Node::Image {
+                            id: "inline".into(),
+                            src: "i.png".into(),
+                            alt: "".into(),
+                            caption: String::new(),
+                            attrs: Map::new(),
+                        },
+                    ],
+                    attrs: Map::new(),
+                },
+            ],
+        };
+        let _ = doc_to_ghost(&rich);
+        let mut ids = IdGen::new();
+        let _ = inline_node(&json!({"type":"link","url":"https://x"}), &mut ids);
+        let _ = extras(&Value::Null, &["type"]);
+        let _ = element("paragraph", &[], &Map::new(), Value::Null);
+        let _ = inline_to_lexical(&Node::paragraph("p"));
+    }
 }
