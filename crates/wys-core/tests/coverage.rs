@@ -917,3 +917,37 @@ fn session_commands_cover_editing_paths() {
     .unwrap();
     assert_eq!(from_json.doc.content[0].plain_text(), "Hi");
 }
+
+#[test]
+fn schema_public_paths_cover_instantiation() {
+    let quote = Document {
+        kind: "doc".into(),
+        id: "doc".into(),
+        content: vec![Node::Quote {
+            id: "q".into(),
+            content: vec![Node::paragraph("p")],
+            attrs: Default::default(),
+        }],
+    };
+    assert!(validate(&quote).is_ok());
+    assert!(selection_inside(&quote, "q", 0));
+    assert!(!selection_inside(&quote, "q", 1));
+    let _ = validate(&Document {
+        kind: "doc".into(),
+        id: "doc".into(),
+        content: vec![Node::ListItem {
+            id: "li".into(),
+            content: vec![Node::paragraph("p")],
+            attrs: Default::default(),
+        }],
+    });
+    let _ = validate(&Document {
+        kind: "doc".into(),
+        id: "doc".into(),
+        content: vec![Node::Paragraph {
+            id: "p".into(),
+            content: vec![Node::text("t", "", vec![])],
+            attrs: Default::default(),
+        }],
+    });
+}

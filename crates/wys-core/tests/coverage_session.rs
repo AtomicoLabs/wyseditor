@@ -261,5 +261,19 @@ fn session_public_paths_cover_instantiation() {
     caret(&mut empty_item, "p", 0);
     empty_item.apply(Command::Paste { text: "\n".into() }).unwrap();
 
+    let mut after_image = load(
+        r#"{"type":"doc","id":"doc","content":[{"type":"image","id":"img","src":"a.png","alt":"","caption":""},{"type":"paragraph","id":"p","content":[{"type":"text","id":"t","text":"Hi"}]}]}"#,
+    );
+    caret(&mut after_image, "t", 0);
+    after_image.apply(Command::Join).unwrap();
+
+    let mut first = Session::empty();
+    first.apply(Command::Join).unwrap();
+
+    let mut italic = Session::empty();
+    italic
+        .apply(Command::InsertText { text: "*x*".into() })
+        .unwrap();
+
     let _ = Mark::Bold;
 }

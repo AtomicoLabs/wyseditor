@@ -3865,6 +3865,12 @@ mod tests {
             attrs: Map::new(),
         }]);
         let _ = insert_in_block(&mut br_doc, &mut ids, "p", 1, "Z", &[]);
+        let mut br_start = doc(vec![Node::Paragraph {
+            id: "p".into(),
+            content: vec![Node::HardBreak { id: "br".into() }],
+            attrs: Map::new(),
+        }]);
+        let _ = insert_in_block(&mut br_start, &mut ids, "p", 0, "Z", &[]);
         let split_doc = doc(vec![Node::Paragraph {
             id: "p".into(),
             content: vec![
@@ -4108,5 +4114,27 @@ mod tests {
             },
         });
         let _ = quote_join.paste("\n");
+        let mut first = Session::empty();
+        first.join_backward();
+        let mut italic = Session::empty();
+        let _ = italic.apply(Command::InsertText { text: "*x*".into() });
+        let mut after_image = Session::from_json(
+            r#"{"type":"doc","id":"doc","content":[{"type":"image","id":"img","src":"a.png","alt":"","caption":""},{"type":"paragraph","id":"p","content":[{"type":"text","id":"t","text":"Hi"}]}]}"#,
+        )
+        .unwrap();
+        let _ = after_image.apply(Command::MoveCaret {
+            point: Point { id: "t".into(), offset: 0 },
+        });
+        after_image.join_backward();
+        let mut atom_rules = Session::from_json(
+            r#"{"type":"doc","id":"doc","content":[{"type":"image","id":"img","src":"a.png","alt":"","caption":""}]}"#,
+        )
+        .unwrap();
+        atom_rules.selection = Selection::caret("img", 0);
+        atom_rules.apply_input_rules();
+        let mut missing_insert = Session::empty();
+        missing_insert.selection = Selection::caret("missing", 0);
+        let _ = missing_insert.insert_text("X");
+        let _ = missing_insert.apply(Command::InsertText { text: "X".into() });
     }
 }

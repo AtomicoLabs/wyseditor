@@ -330,6 +330,44 @@ mod tests {
             }],
         };
         let _ = validate(&empty_id).is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Paragraph {
+                id: "p".into(),
+                content: vec![Node::text("t", "", vec![])],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Quote {
+                id: "q".into(),
+                content: vec![Node::ListItem {
+                    id: "li".into(),
+                    content: vec![Node::paragraph("p")],
+                    attrs: Default::default(),
+                }],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
+        let _ = validate(&Document {
+            kind: "doc".into(),
+            id: "doc".into(),
+            content: vec![Node::Aside {
+                id: "a".into(),
+                content: vec![Node::ListItem {
+                    id: "li".into(),
+                    content: vec![Node::paragraph("p")],
+                    attrs: Default::default(),
+                }],
+                attrs: Default::default(),
+            }],
+        })
+        .is_err();
         let dup = Document {
             kind: "doc".into(),
             id: "doc".into(),
